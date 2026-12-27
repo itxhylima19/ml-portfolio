@@ -5,6 +5,7 @@ Analyst (tool, no LLM) -> Writer agent -> Reviewer agent -> (revise if needed) -
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-helium")
@@ -23,8 +24,12 @@ def call_gemini(prompt, api_key):
         data=json.dumps({"model": MODEL, "input": prompt}).encode(),
         headers={"x-goog-api-key": api_key, "Content-Type": "application/json",
                  "Api-Revision": "2026-05-20"})
-    with urllib.request.urlopen(request, timeout=90) as response:
-        data = json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as error:
+        # Google's reply says what is wrong (bad key, unknown model, ...)
+        raise RuntimeError(f"{error.code}: {error.read().decode(errors='replace')[:500]}") from error
     return "".join(part.get("text", "")
                    for step in data["steps"] if step["type"] == "model_output"
                    for part in step["content"])
